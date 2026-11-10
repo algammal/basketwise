@@ -18,19 +18,17 @@ export interface NavDestination {
 }
 
 /**
- * The eight circular-navigation destinations, in clockwise order starting
- * from the top (12 o'clock / angle 0). Index order drives segment math in
- * CircularNavigationProvider — do not reorder without updating that math.
+ * The eight circular-navigation destinations, left-to-right across the
+ * half-circle fan (index 0 = leftmost, index 7 = rightmost). Order drives
+ * the angle math in CircularNavigation — do not reorder without updating it.
  */
 export const NAV_DESTINATIONS: NavDestination[] = [
   { id: 'overview', label: 'Overview', icon: 'layout-dashboard', route: '/(main)' },
   { id: 'receipts', label: 'Receipts', icon: 'receipt', route: '/(main)/receipts' },
-  { id: 'scan-receipt', label: 'Scan Receipt', icon: 'scan-line', route: '/scan', emphasized: true },
+  { id: 'scan-receipt', label: 'Scan Receipt', icon: 'camera', route: '/scan', emphasized: true },
   { id: 'price-intelligence', label: 'Price Intel', icon: 'trending-up', route: '/(main)/price-intelligence' },
   { id: 'planning', label: 'Planning', icon: 'clipboard-list', route: '/(main)/planning' },
   { id: 'budget', label: 'Budget', icon: 'wallet', route: '/(main)/budget' },
   { id: 'products', label: 'Products', icon: 'package', route: '/(main)/products' },
   { id: 'profile', label: 'Profile', icon: 'user-round', route: '/(main)/profile' },
 ];
-
-export const SEGMENT_ANGLE = 360 / NAV_DESTINATIONS.length;

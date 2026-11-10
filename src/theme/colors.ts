@@ -20,6 +20,8 @@ export const colors = {
     primaryMuted: 'rgba(53,214,160,0.16)',
     secondary: '#55C9F5',
     secondaryMuted: 'rgba(85,201,245,0.16)',
+    tertiary: '#B88BF0',
+    tertiaryMuted: 'rgba(184,139,240,0.16)',
   },
   text: {
     primary: '#F4F7FB',

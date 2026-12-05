@@ -30,11 +30,16 @@ yarn-error.*
 .DS_Store
 *.pem
 
-# local env files
+# local env files — never commit real secrets (e.g. OCR provider API keys)
+.env
+.env.local
 .env*.local
 
 # typescript
 *.tsbuildinfo
+
+# test coverage
+coverage/
 
 # generated native folders
 /ios

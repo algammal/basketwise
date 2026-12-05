@@ -18,6 +18,14 @@ const productSlice = createSlice({
   name: 'products',
   initialState,
   reducers: {
+    addProduct(state, action: PayloadAction<Product>) {
+      const existingIndex = state.products.findIndex((p) => p.id === action.payload.id);
+      if (existingIndex >= 0) {
+        state.products[existingIndex] = action.payload;
+      } else {
+        state.products.push(action.payload);
+      }
+    },
     addPriceObservation(state, action: PayloadAction<ProductPriceObservation>) {
       state.priceObservations.push(action.payload);
     },
@@ -42,5 +50,5 @@ const productSlice = createSlice({
   },
 });
 
-export const { addPriceObservation, setFavorite, setMustBuy } = productSlice.actions;
+export const { addProduct, addPriceObservation, setFavorite, setMustBuy } = productSlice.actions;
 export default productSlice.reducer;

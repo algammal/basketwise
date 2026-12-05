@@ -15,7 +15,7 @@ import Animated, {
 import { BlurView } from 'expo-blur';
 import * as Haptics from 'expo-haptics';
 import { Plus, X } from 'lucide-react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, radius, shadows, spacing, typography } from '../theme';
 import { NAV_DESTINATIONS } from './destinations';
@@ -84,8 +84,12 @@ function normalizeAngle(deg: number): number {
  * carry further." Only once that settle completes does the destination
  * actually confirm and navigate, never mid-drag and never twice.
  */
+/** Full-screen flows where the global wheel would float on top of (and block) the screen's own controls — it must not render there at all. */
+const HIDDEN_ON_ROUTES = ['/scan'];
+
 export function CircularNavigation() {
   const router = useRouter();
+  const pathname = usePathname();
   const dispatch = useAppDispatch();
   const insets = useSafeAreaInsets();
   const { impact, notify } = useHaptics();
@@ -284,6 +288,14 @@ export function CircularNavigation() {
   const closeIconStyle = useAnimatedStyle(() => ({
     opacity: openProgress.value,
   }));
+
+  // Must come after every hook above (rules of hooks) — the wheel floats on
+  // top of every screen globally, so full-screen flows with their own
+  // bottom controls (the scanner's capture button) need it absent, not just
+  // visually dimmed, or it sits on top of and blocks those controls.
+  if (HIDDEN_ON_ROUTES.some((route) => pathname?.startsWith(route))) {
+    return null;
+  }
 
   return (
     <View pointerEvents="box-none" style={styles.root}>

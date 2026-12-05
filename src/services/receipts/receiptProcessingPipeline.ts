@@ -80,10 +80,13 @@ export async function processReceiptImages(
     ocrProviderName = ocrResult.providerName;
   }
 
+  // Joined only for display/debugging — parsing itself gets the segments
+  // separately (see parseReceiptText) so item-building never bridges a
+  // photo boundary.
   const rawText = rawTextSegments.join('\n');
 
   onStageChange?.('identifying-supermarket');
-  const parsed = parseReceiptText(rawText, knownSupermarketNames);
+  const parsed = parseReceiptText(rawTextSegments, knownSupermarketNames);
 
   onStageChange?.('extracting-products');
   onStageChange?.('matching-products');

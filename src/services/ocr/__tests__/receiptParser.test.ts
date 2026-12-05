@@ -146,4 +146,108 @@ TOTAL 659.60`;
     );
   });
 
+  it('ignores a merged date/time/column-header line and does not invent a fake item from it', () => {
+    const raw = `Gourmet Food Stores
+UVenues
+19339
+Sales Receipt
+Transaction #: 747165
+Date: 4/11/2026 6:24:34 PM
+Cashier: Kerolos Sa Register #: 3
+Qty Description Amount
+1.00 Mombar Gourmet 500g
+195.00
+TOTAL 195.00`;
+
+    const result = parseReceiptText(raw);
+
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]).toMatchObject({ rawName: 'Mombar Gourmet 500g', lineTotal: 195 });
+  });
+
+  it('parses a thousands-separator total correctly instead of splitting it into two numbers', () => {
+    const raw = `Shop
+Milk 10.00
+Total Amount LE 10,031.36`;
+
+    const result = parseReceiptText(raw);
+
+    expect(result.total).toBe(10031.36);
+  });
+
+  it('ignores receipt footer/payment lines (credit card, change due, VAT, website) so they never become fake items', () => {
+    const raw = `Shop
+Milk 10.00
+TOTAL 10.00
+Credit Card	10,000.36
+Card: 0
+Auth:
+Change Due	0.00
+YOU SAVED	3100
+*VAT Amount: LE	271.89	Tax Card: 228-097-517
+call 19339 or visit ww.gourmetegypt.com	Thank you for shopping`;
+
+    const result = parseReceiptText(raw);
+
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]).toMatchObject({ rawName: 'Milk', lineTotal: 10 });
+  });
+});
+
+describe('parseReceiptText with a long receipt scanned as multiple image segments', () => {
+  it('(A) preserves items and prices contributed by every segment, in capture order', () => {
+    const result = parseReceiptText(['Shop\nMilk 10.00\nBread 5.00', 'Eggs 8.00\nTOTAL 23.00']);
+
+    expect(result.items.map((item) => item.rawName)).toEqual(['Milk', 'Bread', 'Eggs']);
+    expect(result.total).toBe(23);
+  });
+
+  it('(D) adds items from a second segment that only contains the lower part of the receipt', () => {
+    const result = parseReceiptText([
+      'Shop\n1.00 Mahshi Vine Leaves\n800g 225.00',
+      '1.00 Mombar Gourmet 500g\n195.00\nTOTAL 420.00',
+    ]);
+
+    expect(result.items).toHaveLength(2);
+    expect(result.items[0]).toMatchObject({ rawName: 'Mahshi Vine Leaves 800g', lineTotal: 225 });
+    expect(result.items[1]).toMatchObject({ rawName: 'Mombar Gourmet 500g', lineTotal: 195 });
+  });
+
+  it("(G/H) closes out a product left pending at the end of one photo instead of bleeding into the next photo's unrelated lines", () => {
+    // "Rice" never finds its price within segment 1 (e.g. cut off at the
+    // edge of that photo) — segment 2 starts a brand new, unrelated item.
+    // Rice must surface flagged at low confidence, never silently merged
+    // into Juice or silently dropped, and Juice's own price must stay correct.
+    const result = parseReceiptText(['Shop\n1.00 Rice 1kg', '1.00 Juice 1L\n30.00']);
+
+    const rice = result.items.find((item) => item.rawName.includes('Rice'));
+    const juice = result.items.find((item) => item.rawName.includes('Juice'));
+
+    expect(rice).toMatchObject({ lineTotal: 0 });
+    expect(rice?.confidence).toBeLessThan(0.3);
+    expect(juice).toMatchObject({ lineTotal: 30 });
+  });
+
+  it('(C) does not silently dedupe a product that legitimately appears in both overlapping segments', () => {
+    // We have no positional data to tell "same printed row, recaptured"
+    // apart from "same product bought twice" — so, per spec, never assume
+    // equality means duplicate; both instances must survive for the user to
+    // resolve on the review screen.
+    const result = parseReceiptText(['Shop\nMilk 10.00\nBread 5.00', 'Bread 5.00\nEggs 8.00']);
+
+    expect(result.items.filter((item) => item.rawName === 'Bread')).toHaveLength(2);
+  });
+
+  it('(E) keeps repeated purchases of the same product, at different quantities, as separate line items', () => {
+    const result = parseReceiptText('Shop\nWater 1.5L 10.00\nWater 1.5L 10.00\nWater 1.5L 20.00');
+
+    expect(result.items).toHaveLength(3);
+  });
+
+  it('(F) parses decimal-comma prices (not just decimal-point) correctly', () => {
+    const result = parseReceiptText('Shop\nMilk 45,00\nTOTAL 45,00');
+
+    expect(result.items[0]).toMatchObject({ unitPrice: 45, lineTotal: 45 });
+    expect(result.total).toBe(45);
+  });
 });

@@ -35,7 +35,12 @@ const KEYWORD_PATTERNS = {
 // Receipt metadata lines (transaction/register/cashier numbers) have a name-like
 // prefix plus a trailing bare number, which would otherwise look exactly like a
 // product line to parseItemLine — e.g. "Cashier: Jane  Register #: 3".
-const HEADER_LINE_PATTERN = /\btransaction\b|\bcashier\b|\bregister\b|\breceipt\b|\binvoice\b|\bterminal\b/i;
+const HEADER_LINE_PATTERN =
+  /\btransaction\b|\bcashier\b|\bregister\b|\breceipt\b|\binvoice\b|\bterminal\b|\bdescription\b|\bqty\b|\bcredit card\b|\bcard\s*:|\bauth\s*:|\bchange due\b|\byou saved\b|\bvat amount\b|\btax card\b|\bnet amount\b|\bcall\b.*(visit|\.com)|www\.|\.com\b|\bthank you\b/i;
+// A date line that also carries a time-of-day (e.g. "Date: 4/11/2026 6:24:34
+// PM") is unambiguously a metadata line, even when OCR has run a column
+// header ("Qty Description") onto the same physical line right after it.
+const TIME_OF_DAY_PATTERN = /\b\d{1,2}:\d{2}(:\d{2})?\s*(am|pm)?\b/i;
 
 const CURRENCY_PATTERNS: Array<{ pattern: RegExp; currency: CurrencyCode }> = [
   { pattern: /\bEGP\b|ج\.?م|جنيه/i, currency: 'EGP' },
@@ -43,8 +48,14 @@ const CURRENCY_PATTERNS: Array<{ pattern: RegExp; currency: CurrencyCode }> = [
   { pattern: /\bEUR\b|€/i, currency: 'EUR' },
 ];
 
-const NUMBER_TOKEN = /-?\d+(?:[.,]\d+)?/g;
-const PURE_NUMBER_TOKEN = /^-?\d+(?:[.,]\d+)?$/;
+// Two mutually exclusive shapes: a comma-grouped thousands number with an
+// optional decimal tail (e.g. "10,031.36", "1,234"), or a plain number with
+// at most a 2-digit fractional part using either separator as the decimal
+// point (e.g. "45.00", "45,00") — capped at 2 digits so it can never be
+// confused with a 3-digit thousands group.
+const NUMBER_TOKEN = /-?\d{1,3}(?:,\d{3})+(?:\.\d+)?|-?\d+(?:[.,]\d{1,2})?/g;
+const PURE_NUMBER_TOKEN = /^-?\d{1,3}(?:,\d{3})+(?:\.\d+)?$|^-?\d+(?:[.,]\d{1,2})?$/;
+const COMMA_THOUSANDS_PATTERN = /^-?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/;
 const QUANTITY_SEPARATOR_TOKEN = /^[x×]$/i;
 const DATE_PATTERNS = [
   // DD/MM/YYYY, DD-MM-YYYY, DD.MM.YYYY (day-first, the common non-US convention)
@@ -59,6 +70,9 @@ function normalizeDigits(text: string): string {
 }
 
 function toNumber(token: string): number {
+  if (COMMA_THOUSANDS_PATTERN.test(token)) {
+    return parseFloat(token.replace(/,/g, ''));
+  }
   return parseFloat(token.replace(',', '.'));
 }
 
@@ -311,18 +325,29 @@ function buildItemsFromLines(lines: string[]): ParsedReceiptItem[] {
  * fixed structure. Supports digit normalization for Arabic-Indic numerals
  * and English/Arabic keyword matching for total/subtotal/discount/tax.
  *
+ * @param rawText Either the whole receipt's OCR text (single image), or one
+ *   string per captured photo for a long receipt scanned in parts. Passing
+ *   the segments separately (rather than one pre-joined string) matters:
+ *   item-building is stateful line-to-line (a wrapped description can carry
+ *   a product across several lines waiting for its price — see
+ *   `buildItemsFromLines`), and that state must never carry across a photo
+ *   boundary, or a product whose price genuinely wasn't captured in one
+ *   photo could silently absorb an unrelated line from the next.
  * @param knownSupermarketNames Optional hint list (e.g. the user's saved
  *   supermarkets) checked before falling back to a positional guess —
  *   never required, since an unfamiliar store must still parse.
  */
-export function parseReceiptText(rawText: string, knownSupermarketNames: string[] = []): ParsedReceipt {
-  const normalized = normalizeDigits(rawText);
-  const lines = normalized
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean);
+export function parseReceiptText(rawText: string | string[], knownSupermarketNames: string[] = []): ParsedReceipt {
+  const segments = Array.isArray(rawText) ? rawText : [rawText];
+  const segmentLines = segments.map((segment) =>
+    normalizeDigits(segment)
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean),
+  );
+  const lines = segmentLines.flat();
 
-  const currencyGuess = detectCurrency(normalized);
+  const currencyGuess = detectCurrency(lines.join('\n'));
 
   let purchaseDateGuess: string | null = null;
   let discountTotal: number | null = null;
@@ -372,20 +397,26 @@ export function parseReceiptText(rawText: string, knownSupermarketNames: string[
 
   // First pass above only pulls out dates/keyword totals; a second pass
   // builds items from whatever's left, so a keyword line is never also
-  // mis-parsed as a product.
-  const itemCandidateLines: string[] = [];
-  for (const line of lines) {
-    if (isKeywordLine(line)) continue;
-    if (HEADER_LINE_PATTERN.test(line)) continue;
-    if (parseDate(line) && extractNumbers(line).length <= 3 && extractName(line).length < 3) continue; // pure date line
-    if (!supermarketNameGuess && line === lines[0] && extractNumbers(line).length === 0) {
-      supermarketNameGuess = line;
-      continue;
-    }
+  // mis-parsed as a product. Done per segment (per captured photo) rather
+  // than on the flattened line list, so a product wrapped across lines at
+  // the end of one photo is closed out there instead of bleeding into the
+  // next photo's unrelated first lines.
+  for (const linesInSegment of segmentLines) {
+    const itemCandidateLines: string[] = [];
+    for (const line of linesInSegment) {
+      if (isKeywordLine(line)) continue;
+      if (HEADER_LINE_PATTERN.test(line)) continue;
+      if (parseDate(line) && TIME_OF_DAY_PATTERN.test(line)) continue; // date + time-of-day metadata line
+      if (parseDate(line) && extractNumbers(line).length <= 3 && extractName(line).length < 3) continue; // pure date line
+      if (!supermarketNameGuess && line === lines[0] && extractNumbers(line).length === 0) {
+        supermarketNameGuess = line;
+        continue;
+      }
 
-    itemCandidateLines.push(line);
+      itemCandidateLines.push(line);
+    }
+    items.push(...buildItemsFromLines(itemCandidateLines));
   }
-  items.push(...buildItemsFromLines(itemCandidateLines));
 
   const computedTotal = items.reduce((sum, item) => sum + item.lineTotal, 0) - (discountTotal ?? 0) + (taxTotal ?? 0);
   const totalConfidence =

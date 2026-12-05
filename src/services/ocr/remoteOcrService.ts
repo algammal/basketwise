@@ -38,9 +38,10 @@ export class RemoteOcrService implements OcrService {
 /** Progressively resizes/compresses a photo until it fits ocr.space's free-plan size cap. */
 async function shrinkToFitUploadLimit(imageUri: string): Promise<string> {
   const attempts = [
-    { width: 1600, compress: 0.6 },
-    { width: 1200, compress: 0.45 },
-    { width: 900, compress: 0.35 },
+    { width: 2000, compress: 0.7 },
+    { width: 1600, compress: 0.55 },
+    { width: 1200, compress: 0.4 },
+    { width: 900, compress: 0.3 },
   ];
 
   let uri = imageUri;

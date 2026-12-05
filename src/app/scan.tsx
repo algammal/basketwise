@@ -19,9 +19,20 @@ import {
   type ReviewLineItem,
 } from '../services/receipts/receiptProcessingPipeline';
 import { buildReceiptForSaving, findDuplicateReceipt, persistReceipt } from '../services/receipts/receiptDistribution';
+import { sqliteSupermarketRepository } from '../services/database/sqliteSupermarketRepository';
+import { addSupermarket } from '../store/slices/supermarketSlice';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { formatCurrency } from '../utils/formatting/currency';
-import type { CurrencyCode } from '../types/entities';
+import type { CurrencyCode, Supermarket } from '../types/entities';
+
+/** Turns a recognized store name into a stable id for an ad-hoc supermarket not in the preset list. */
+function slugifySupermarketName(name: string): string {
+  const slug = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return `sm-custom-${slug || 'unknown'}`;
+}
 
 type ScanStep = 'capture' | 'segment-captured' | 'processing' | 'review' | 'error';
 
@@ -47,6 +58,8 @@ export default function ScanReceiptScreen() {
   const [showRawOcrText, setShowRawOcrText] = useState(false);
 
   const [supermarketId, setSupermarketId] = useState<string>(SAMPLE_SUPERMARKETS[0].id);
+  /** A store name recognized from the receipt that isn't one of the preset supermarkets — offered as its own selectable chip and persisted on save. */
+  const [customSupermarket, setCustomSupermarket] = useState<Supermarket | null>(null);
   const [purchaseDate, setPurchaseDate] = useState<string>(new Date().toISOString().slice(0, 10));
   const [currency, setCurrency] = useState<CurrencyCode>('EGP');
   const [items, setItems] = useState<ReviewLineItem[]>([]);
@@ -78,10 +91,19 @@ export default function ScanReceiptScreen() {
       setRawOcrText(result.rawText);
 
       if (result.parsed.supermarketNameGuess) {
-        const match = SAMPLE_SUPERMARKETS.find(
-          (s) => s.name.toLowerCase() === result.parsed.supermarketNameGuess?.toLowerCase(),
-        );
-        if (match) setSupermarketId(match.id);
+        const guess = result.parsed.supermarketNameGuess;
+        const match = SAMPLE_SUPERMARKETS.find((s) => s.name.toLowerCase() === guess.toLowerCase());
+        if (match) {
+          setSupermarketId(match.id);
+          setCustomSupermarket(null);
+        } else {
+          // Not one of the presets — still offer the recognized name rather
+          // than silently defaulting to whichever preset happened to be
+          // selected before.
+          const detected: Supermarket = { id: slugifySupermarketName(guess), name: guess, logoKey: 'default' };
+          setCustomSupermarket(detected);
+          setSupermarketId(detected.id);
+        }
       }
       if (result.parsed.purchaseDateGuess) setPurchaseDate(result.parsed.purchaseDateGuess);
       if (result.parsed.currencyGuess) setCurrency(result.parsed.currencyGuess);
@@ -193,6 +215,13 @@ export default function ScanReceiptScreen() {
     const proceedWithSave = async () => {
       setIsSaving(true);
       try {
+        if (customSupermarket && customSupermarket.id === supermarketId) {
+          // The receipt references this id via a foreign key — make sure the
+          // row actually exists before (or alongside) that insert — and add
+          // it to Redux so every other screen recognizes the name immediately.
+          await sqliteSupermarketRepository.upsert(customSupermarket);
+          dispatch(addSupermarket(customSupermarket));
+        }
         await persistReceipt(result, dispatch);
         router.replace('/(main)/receipts');
       } catch (error) {
@@ -320,6 +349,21 @@ export default function ScanReceiptScreen() {
 
           <Text style={[typography.caption, { color: colors.text.secondary, marginBottom: spacing.sm }]}>Supermarket</Text>
           <View style={styles.chipRow}>
+            {customSupermarket ? (
+              <Pressable
+                onPress={() => setSupermarketId(customSupermarket.id)}
+                style={[styles.chip, supermarketId === customSupermarket.id && styles.chipActive]}
+              >
+                <Text
+                  style={[
+                    typography.caption,
+                    { color: supermarketId === customSupermarket.id ? colors.text.primary : colors.text.secondary },
+                  ]}
+                >
+                  {customSupermarket.name} (detected)
+                </Text>
+              </Pressable>
+            ) : null}
             {SAMPLE_SUPERMARKETS.map((sm) => (
               <Pressable
                 key={sm.id}

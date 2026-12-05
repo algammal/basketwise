@@ -6,6 +6,7 @@ import productReducer from './slices/productSlice';
 import planningReducer from './slices/planningSlice';
 import preferencesReducer from './slices/preferencesSlice';
 import navigationReducer from './slices/navigationSlice';
+import supermarketReducer from './slices/supermarketSlice';
 
 export const store = configureStore({
   reducer: {
@@ -16,6 +17,7 @@ export const store = configureStore({
     planning: planningReducer,
     preferences: preferencesReducer,
     navigation: navigationReducer,
+    supermarkets: supermarketReducer,
   },
 });
 

@@ -7,7 +7,6 @@ import { SectionHeader } from '../../components/common/SectionHeader';
 import { colors, radius, spacing, typography } from '../../theme';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
 import { setNotificationsEnabled, setReduceMotion, setCurrency } from '../../store/slices/preferencesSlice';
-import { SAMPLE_SUPERMARKETS } from '../../constants/supermarkets';
 import { SupermarketLogo } from '../../components/common/SupermarketLogo';
 import type { CurrencyCode } from '../../types/entities';
 
@@ -17,6 +16,7 @@ export default function ProfileScreen() {
   const dispatch = useAppDispatch();
   const user = useAppSelector((state) => state.auth.user);
   const preferences = useAppSelector((state) => state.preferences);
+  const supermarkets = useAppSelector((state) => state.supermarkets.supermarkets);
 
   return (
     <MainLayout>
@@ -68,7 +68,7 @@ export default function ProfileScreen() {
 
       <SectionHeader title="Supermarkets" />
       <GlassCard style={{ marginBottom: spacing.xl }}>
-        {SAMPLE_SUPERMARKETS.map((sm) => (
+        {supermarkets.map((sm) => (
           <View key={sm.id} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm }}>
             <SupermarketLogo supermarketId={sm.id} size={28} />
             <Text style={[typography.body, { color: colors.text.primary }]}>{sm.name}</Text>

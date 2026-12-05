@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { colors, typography } from '../../theme';
-import { SAMPLE_SUPERMARKETS } from '../../constants/supermarkets';
+import { store } from '../../store';
 
 interface SupermarketLogoProps {
   supermarketId: string;
@@ -15,13 +15,18 @@ const INITIAL_COLORS: Record<string, string> = {
   'sm-hyper-one': colors.semantic.warning,
 };
 
+/** Looks up both the preset supermarkets and any added at scan time (e.g. a store recognized from a receipt that wasn't one of the presets). */
+function findSupermarket(supermarketId: string) {
+  return store.getState().supermarkets.supermarkets.find((s) => s.id === supermarketId);
+}
+
 /**
  * Text-badge placeholder until real supermarket logo assets are added.
  * Deliberately secondary in visual weight — financial figures carry the
  * emphasis on every screen that uses this.
  */
 export function SupermarketLogo({ supermarketId, size = 32 }: SupermarketLogoProps) {
-  const supermarket = SAMPLE_SUPERMARKETS.find((s) => s.id === supermarketId);
+  const supermarket = findSupermarket(supermarketId);
   const initial = supermarket?.name.charAt(0) ?? '?';
   const backgroundColor = INITIAL_COLORS[supermarketId] ?? colors.glass.surfaceStrong;
 
@@ -33,7 +38,7 @@ export function SupermarketLogo({ supermarketId, size = 32 }: SupermarketLogoPro
 }
 
 export function getSupermarketName(supermarketId: string): string {
-  return SAMPLE_SUPERMARKETS.find((s) => s.id === supermarketId)?.name ?? 'Unknown Supermarket';
+  return findSupermarket(supermarketId)?.name ?? 'Unknown Supermarket';
 }
 
 const styles = StyleSheet.create({

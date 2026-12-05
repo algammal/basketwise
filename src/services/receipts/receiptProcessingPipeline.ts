@@ -2,6 +2,7 @@ import { ocrService } from '../ocr';
 import { parseReceiptText, type ParsedReceipt } from '../ocr/receiptParser';
 import { matchProduct, type ProductMatchResult } from '../products/productMatcher';
 import type { Product, ProductCategoryId, ProductUnit } from '../../types/entities';
+import type { OcrWord } from '../ocr/types';
 
 /**
  * Genuine pipeline stages — each corresponds to a real step actually
@@ -27,6 +28,15 @@ export interface ReviewLineItem {
   rawName: string;
   quantity: number;
   unitPrice: number;
+  /**
+   * The line's actual total, as printed/recognized on the receipt — the
+   * authoritative figure. `unitPrice` is only derived from this for display
+   * and editing; re-deriving the total as `unitPrice * quantity` instead of
+   * using this directly re-introduces rounding error for weight-based items
+   * (e.g. 0.53kg) and can make the receipt-wide total drift from what's
+   * actually printed.
+   */
+  lineTotal: number;
   discountAmount: number;
   /** How confident the parser was about this line's quantity/price split. */
   confidence: number;
@@ -69,6 +79,7 @@ export async function processReceiptImages(
   onStageChange?.('preparing');
 
   const rawTextSegments: string[] = [];
+  const wordsPerSegment: (OcrWord[] | undefined)[] = [];
   let ocrSource: 'mock' | 'provider' = 'mock';
   let ocrProviderName: string | undefined;
 
@@ -76,6 +87,7 @@ export async function processReceiptImages(
     onStageChange?.('reading-text', imageUris.length > 1 ? { segment: { current: i + 1, total: imageUris.length } } : undefined);
     const ocrResult = await ocrService.recognizeReceipt(imageUris[i]);
     rawTextSegments.push(ocrResult.rawText);
+    wordsPerSegment.push(ocrResult.words);
     ocrSource = ocrResult.source;
     ocrProviderName = ocrResult.providerName;
   }
@@ -86,7 +98,7 @@ export async function processReceiptImages(
   const rawText = rawTextSegments.join('\n');
 
   onStageChange?.('identifying-supermarket');
-  const parsed = parseReceiptText(rawTextSegments, knownSupermarketNames);
+  const parsed = parseReceiptText(rawTextSegments, knownSupermarketNames, wordsPerSegment);
 
   onStageChange?.('extracting-products');
   onStageChange?.('matching-products');
@@ -98,6 +110,7 @@ export async function processReceiptImages(
       rawName: item.rawName,
       quantity: item.quantity,
       unitPrice: item.unitPrice,
+      lineTotal: item.lineTotal,
       discountAmount: 0,
       confidence: item.confidence,
       match,

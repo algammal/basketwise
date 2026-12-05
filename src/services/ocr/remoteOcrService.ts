@@ -1,6 +1,6 @@
 import { File } from 'expo-file-system';
 import * as ImageManipulator from 'expo-image-manipulator';
-import type { OcrService, OcrReceiptResult } from './types';
+import type { OcrService, OcrReceiptResult, OcrWord } from './types';
 
 // ocr.space's free plan rejects anything over 1.5MB; stay under that with margin.
 const MAX_UPLOAD_BYTES = 1.4 * 1024 * 1024;
@@ -26,12 +26,12 @@ export class RemoteOcrService implements OcrService {
       throw new Error(message);
     }
 
-    const parsed = JSON.parse(result.body) as { rawText?: string; error?: string };
+    const parsed = JSON.parse(result.body) as { rawText?: string; words?: OcrWord[]; error?: string };
     if (parsed.error || !parsed.rawText) {
       throw new Error(parsed.error ?? 'OCR provider returned no text.');
     }
 
-    return { source: 'provider', providerName: 'ocr.space', rawText: parsed.rawText };
+    return { source: 'provider', providerName: 'ocr.space', rawText: parsed.rawText, words: parsed.words };
   }
 }
 

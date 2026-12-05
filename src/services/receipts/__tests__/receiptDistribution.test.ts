@@ -10,6 +10,7 @@ function makeItem(overrides: Partial<ReviewLineItem>): ReviewLineItem {
     rawName: 'Milk 1L',
     quantity: 1,
     unitPrice: 45,
+    lineTotal: 45,
     discountAmount: 0,
     confidence: 0.9,
     match: { bestMatch: null, alternates: [], extractedPackage: null },
@@ -54,12 +55,16 @@ describe('buildReceiptForSaving', () => {
     expect(result.items[0].rawName).toBe('Milk 1L');
   });
 
-  it('computes the receipt total from quantity, unit price, and discount', () => {
-    const item = makeItem({ quantity: 2, unitPrice: 45, discountAmount: 5 });
+  it('computes the receipt total from the line\'s own recognized total and discount, not unit price * quantity', () => {
+    // lineTotal is the authoritative, recognized total for the row — not
+    // recomputed from unitPrice * quantity, which would lose precision for
+    // weight-based items. Here it legitimately differs from 2 * 45 (90) to
+    // prove it isn't silently re-derived.
+    const item = makeItem({ quantity: 2, unitPrice: 45, lineTotal: 92, discountAmount: 5 });
     const result = buildReceiptForSaving({ supermarketId: 'sm-carrefour', purchaseDate: '2026-12-03', currency: 'EGP', items: [item] });
 
-    // 2 * 45 - 5 = 85
-    expect(result.receipt.totalAmount).toBe(85);
+    // 92 - 5 = 87
+    expect(result.receipt.totalAmount).toBe(87);
   });
 
   it('never creates a price observation for an item resolved to no product', () => {

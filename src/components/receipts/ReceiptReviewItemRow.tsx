@@ -27,7 +27,10 @@ const TONE_COLOR = {
 
 export function ReceiptReviewItemRow({ item, onChange, onRemove, onPickDifferentProduct }: ReceiptReviewItemRowProps) {
   const tone = confidenceTone(item.confidence);
-  const lineTotal = item.unitPrice * item.quantity - item.discountAmount;
+  // item.lineTotal is the receipt's own printed/recognized total for this
+  // row — used directly rather than re-deriving unitPrice * quantity, which
+  // would reintroduce rounding error for weight-based items (e.g. 0.53kg).
+  const displayedTotal = item.lineTotal - item.discountAmount;
 
   return (
     <View style={styles.container}>
@@ -49,7 +52,12 @@ export function ReceiptReviewItemRow({ item, onChange, onRemove, onPickDifferent
           <Text style={[typography.micro, { color: colors.text.tertiary }]}>Qty</Text>
           <TextInput
             value={String(item.quantity)}
-            onChangeText={(text) => onChange({ quantity: Number(text) || 0 })}
+            onChangeText={(text) => {
+              const quantity = Number(text) || 0;
+              // A manual correction takes over the total too, since it's no
+              // longer the originally-recognized value.
+              onChange({ quantity, lineTotal: quantity * item.unitPrice });
+            }}
             keyboardType="numeric"
             style={[styles.input, typography.body, { color: colors.text.primary }]}
           />
@@ -58,7 +66,10 @@ export function ReceiptReviewItemRow({ item, onChange, onRemove, onPickDifferent
           <Text style={[typography.micro, { color: colors.text.tertiary }]}>Unit price</Text>
           <TextInput
             value={String(item.unitPrice)}
-            onChangeText={(text) => onChange({ unitPrice: Number(text) || 0 })}
+            onChangeText={(text) => {
+              const unitPrice = Number(text) || 0;
+              onChange({ unitPrice, lineTotal: item.quantity * unitPrice });
+            }}
             keyboardType="decimal-pad"
             style={[styles.input, typography.body, { color: colors.text.primary }]}
           />
@@ -74,7 +85,7 @@ export function ReceiptReviewItemRow({ item, onChange, onRemove, onPickDifferent
         </View>
         <View style={styles.lineTotalField}>
           <Text style={[typography.micro, { color: colors.text.tertiary }]}>Total</Text>
-          <Text style={[typography.bodyStrong, { color: colors.text.primary }]}>{formatCurrency(lineTotal)}</Text>
+          <Text style={[typography.bodyStrong, { color: colors.text.primary }]}>{formatCurrency(displayedTotal)}</Text>
         </View>
       </View>
 

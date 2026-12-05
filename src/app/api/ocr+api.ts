@@ -12,8 +12,23 @@
  *
  * Request: POST with the raw JPEG/PNG bytes as the body (expo-file-system's
  * `File.upload()` with the default BINARY_CONTENT upload type sends exactly
- * this). Response: `{ rawText: string }`, or `{ error: string }` on failure.
+ * this). Response: `{ rawText: string, words?: OverlayWord[] }`, or
+ * `{ error: string }` on failure.
+ *
+ * `words` carries each recognized word's pixel bounding box (same provider,
+ * just an extra request flag — `isOverlayRequired=true` doesn't change
+ * `ParsedText` or cost more on this plan). The client's row-reconstruction
+ * groups these by vertical position itself rather than trusting ocr.space's
+ * own line grouping, which is driven by the same layout heuristics that
+ * `isTable` sometimes gets wrong on dense multi-column receipts.
  */
+export interface OverlayWord {
+  text: string;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
 export async function POST(request: Request): Promise<Response> {
   const apiKey = process.env.OCR_SPACE_API_KEY;
   if (!apiKey) {
@@ -41,7 +56,7 @@ export async function POST(request: Request): Promise<Response> {
   // Engine 2 is ocr.space's engine tuned for receipts/invoices.
   form.set('OCREngine', '2');
   form.set('scale', 'true');
-  form.set('isOverlayRequired', 'false');
+  form.set('isOverlayRequired', 'true');
   // Without this, multi-column receipts (qty | description | amount) come
   // back as three separate blocks of lines instead of row by row — isTable
   // asks the engine to preserve the original row order.
@@ -76,8 +91,13 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ error: `OCR provider error: ${message ?? 'unknown error'}` }, { status: 502 });
   }
 
-  const rawText: string = (data?.ParsedResults ?? [])
-    .map((result: { ParsedText?: string }) => result.ParsedText ?? '')
+  const parsedResults: Array<{
+    ParsedText?: string;
+    TextOverlay?: { Lines?: Array<{ Words?: Array<{ WordText?: string; Left?: number; Top?: number; Width?: number; Height?: number }> }> };
+  }> = data?.ParsedResults ?? [];
+
+  const rawText: string = parsedResults
+    .map((result) => result.ParsedText ?? '')
     .join('\n')
     .trim();
 
@@ -85,5 +105,23 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ error: 'No text could be detected in this image.' }, { status: 422 });
   }
 
-  return Response.json({ rawText });
+  // Flattened across every line ocr.space grouped words into — the client
+  // re-groups into rows itself from these raw positions, so ocr.space's own
+  // line grouping (which this doesn't fully trust) only matters as a source
+  // of individual word boxes, not as the row structure.
+  const words: OverlayWord[] = parsedResults.flatMap((result) =>
+    (result.TextOverlay?.Lines ?? []).flatMap((line) =>
+      (line.Words ?? [])
+        .filter((word) => word.WordText && word.Left !== undefined && word.Top !== undefined)
+        .map((word) => ({
+          text: word.WordText!,
+          left: word.Left!,
+          top: word.Top!,
+          width: word.Width ?? 0,
+          height: word.Height ?? 0,
+        })),
+    ),
+  );
+
+  return Response.json({ rawText, words });
 }

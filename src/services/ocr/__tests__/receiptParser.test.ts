@@ -1,4 +1,9 @@
 import { parseReceiptText } from '../receiptParser';
+import type { OcrWord } from '../types';
+
+function word(text: string, left: number, top: number, width = 60, height = 30): OcrWord {
+  return { text, left, top, width, height };
+}
 
 describe('parseReceiptText', () => {
   it('parses a clean English receipt with quantity × unit price × line total', () => {
@@ -249,5 +254,47 @@ describe('parseReceiptText with a long receipt scanned as multiple image segment
 
     expect(result.items[0]).toMatchObject({ unitPrice: 45, lineTotal: 45 });
     expect(result.total).toBe(45);
+  });
+});
+
+describe('parseReceiptText with word-coordinate (bounding box) input', () => {
+  it('reconstructs rows from word positions instead of trusting the OCR provider\'s own text line-breaks', () => {
+    // Mirrors the spec's own wrapped-description example: a 2-row-tall
+    // product (quantity on row 1, description continuing with its price on
+    // row 2), a clean single-row product, and another 2-row-tall product.
+    const words: OcrWord[] = [
+      word('2', 10, 100),
+      word('Nescafe', 60, 100),
+      word('Classic', 150, 100),
+      word('Instant', 60, 145),
+      word('Coffee', 150, 145),
+      word('200g', 230, 145),
+      word('185.00', 500, 145),
+      word('1', 10, 190),
+      word('Milk', 60, 190),
+      word('1L', 130, 190),
+      word('45.00', 500, 190),
+      word('3', 10, 235),
+      word('Pepsi', 60, 235),
+      word('Zero', 60, 280),
+      word('330ml', 130, 280),
+      word('90.00', 500, 280),
+    ];
+
+    const result = parseReceiptText('', [], [words]);
+
+    expect(result.items).toHaveLength(3);
+    expect(result.items[0]).toMatchObject({ quantity: 2, rawName: 'Nescafe Classic Instant Coffee 200g', lineTotal: 185 });
+    expect(result.items[1]).toMatchObject({ quantity: 1, rawName: 'Milk 1L', lineTotal: 45 });
+    expect(result.items[2]).toMatchObject({ quantity: 3, rawName: 'Pepsi Zero 330ml', lineTotal: 90 });
+  });
+
+  it('falls back to line-based parsing for a segment with no word data, even alongside one that has it', () => {
+    const words: OcrWord[] = [word('1', 10, 100), word('Milk', 60, 100), word('10.00', 500, 100)];
+
+    const result = parseReceiptText(['Shop\nBread 5.00', 'this text is ignored because words win'], [], [undefined, words]);
+
+    expect(result.items.map((item) => item.rawName)).toEqual(['Bread', 'Milk']);
+    expect(result.items[1]).toMatchObject({ lineTotal: 10 });
   });
 });

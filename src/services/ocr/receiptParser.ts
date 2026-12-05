@@ -1,4 +1,15 @@
 import type { CurrencyCode } from '../../types/entities';
+import type { OcrWord } from './types';
+import { reconstructRowsFromWords } from './wordRowReconstruction';
+
+declare const __DEV__: boolean | undefined;
+
+/** Dev-only trace of row-parsing decisions — never runs in production, never affects output. */
+function debugLog(...args: unknown[]): void {
+  if (typeof __DEV__ !== 'undefined' && __DEV__) {
+    console.log('[receiptParser]', ...args);
+  }
+}
 
 export interface ParsedReceiptItem {
   rawName: string;
@@ -270,6 +281,7 @@ function buildItemsFromLines(lines: string[]): ParsedReceiptItem[] {
     if (tailNumberCount >= 2) {
       // Fully self-contained row, not a wrapped fragment — close out
       // anything mid-wrap first (its price evidently never turned up).
+      debugLog('line', JSON.stringify(line), '-> complete row (qty/price/total on one line)');
       flush(null);
       const direct = parseItemLine(line);
       if (direct) items.push(direct);
@@ -284,8 +296,10 @@ function buildItemsFromLines(lines: string[]): ParsedReceiptItem[] {
       // price that closes it out — not a new item's quantity, which would
       // otherwise misattribute prices by one position down the receipt.
       if (pending && pending.nameParts.length > 0) {
+        debugLog('line', JSON.stringify(line), '-> bare price, closing out pending item:', pending.nameParts.join(' '));
         flush(loneNumber);
       } else {
+        debugLog('line', JSON.stringify(line), '-> bare number, taken as a new item\'s leading quantity');
         if (!pending) pending = { quantity: null, nameParts: [] };
         if (pending.quantity === null) pending.quantity = loneNumber;
       }
@@ -295,7 +309,12 @@ function buildItemsFromLines(lines: string[]): ParsedReceiptItem[] {
     if (leadingQuantity === null && trailingAmount === null) {
       // Pure name text: a continuation of whatever item is mid-wrap, or —
       // with nothing pending — unparseable noise to skip.
-      if (pending && nameFragment) pending.nameParts.push(nameFragment);
+      if (pending && nameFragment) {
+        debugLog('line', JSON.stringify(line), '-> continuation of pending item name');
+        pending.nameParts.push(nameFragment);
+      } else {
+        debugLog('line', JSON.stringify(line), '-> no pending item and no number; skipped as noise');
+      }
       continue;
     }
 
@@ -304,12 +323,20 @@ function buildItemsFromLines(lines: string[]): ParsedReceiptItem[] {
       // open — that item's price evidently never turned up before a new
       // item started, so close it out rather than gluing two different
       // products' names together into one.
+      debugLog('line', JSON.stringify(line), '-> new leading quantity; closing out stalled item:', pending.nameParts.join(' '));
       flush(null);
     }
 
     if (!pending) pending = { quantity: null, nameParts: [] };
     if (leadingQuantity !== null && pending.quantity === null) pending.quantity = leadingQuantity;
     if (nameFragment) pending.nameParts.push(nameFragment);
+
+    debugLog(
+      'line',
+      JSON.stringify(line),
+      leadingQuantity !== null ? '-> starts/continues item with quantity' : '-> continues item, price found',
+      { leadingQuantity, trailingAmount, nameFragment },
+    );
 
     if (trailingAmount !== null) flush(trailingAmount);
   }
@@ -336,15 +363,33 @@ function buildItemsFromLines(lines: string[]): ParsedReceiptItem[] {
  * @param knownSupermarketNames Optional hint list (e.g. the user's saved
  *   supermarkets) checked before falling back to a positional guess —
  *   never required, since an unfamiliar store must still parse.
+ * @param wordsPerSegment Optional word-level bounding boxes, one entry per
+ *   segment (`undefined` where unavailable, e.g. the mock OCR service). When
+ *   present for a segment, its physical rows are reconstructed from actual
+ *   word positions instead of the OCR provider's own text line-breaks —
+ *   see `wordRowReconstruction.ts` for why that's materially more reliable
+ *   on dense multi-column receipts. Segments without word data fall back to
+ *   line-based reconstruction exactly as before.
  */
-export function parseReceiptText(rawText: string | string[], knownSupermarketNames: string[] = []): ParsedReceipt {
+export function parseReceiptText(
+  rawText: string | string[],
+  knownSupermarketNames: string[] = [],
+  wordsPerSegment?: (OcrWord[] | undefined)[],
+): ParsedReceipt {
   const segments = Array.isArray(rawText) ? rawText : [rawText];
-  const segmentLines = segments.map((segment) =>
-    normalizeDigits(segment)
+  const segmentLines = segments.map((segment, index) => {
+    const words = wordsPerSegment?.[index];
+    if (words && words.length > 0) {
+      debugLog(`segment ${index}: reconstructing ${words.length} words into rows by position`);
+      return reconstructRowsFromWords(words)
+        .map((line) => normalizeDigits(line).trim())
+        .filter(Boolean);
+    }
+    return normalizeDigits(segment)
       .split(/\r?\n/)
       .map((line) => line.trim())
-      .filter(Boolean),
-  );
+      .filter(Boolean);
+  });
   const lines = segmentLines.flat();
 
   const currencyGuess = detectCurrency(lines.join('\n'));

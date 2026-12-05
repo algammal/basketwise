@@ -59,7 +59,11 @@ export function buildReceiptForSaving(input: DistributionInput): DistributionRes
       productId = newProduct.id;
     }
 
-    const lineTotal = item.unitPrice * item.quantity - item.discountAmount;
+    // Use the line's own recognized total rather than re-deriving it from
+    // unitPrice * quantity — unitPrice is back-derived from lineTotal for
+    // weight-based items (e.g. 0.53kg), so recomputing it this way
+    // reintroduces rounding error across the receipt.
+    const lineTotal = item.lineTotal - item.discountAmount;
     const itemId = `${receiptId}-item-${index}`;
 
     receiptItems.push({

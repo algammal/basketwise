@@ -178,6 +178,7 @@ export default function ScanReceiptScreen() {
         rawName: '',
         quantity: 1,
         unitPrice: 0,
+        lineTotal: 0,
         discountAmount: 0,
         confidence: 1,
         match: { bestMatch: null, alternates: [], extractedPackage: null },
@@ -190,7 +191,7 @@ export default function ScanReceiptScreen() {
   };
 
   const visibleItems = items.filter((item) => item.resolution !== 'removed');
-  const computedTotal = visibleItems.reduce((sum, item) => sum + item.unitPrice * item.quantity - item.discountAmount, 0);
+  const computedTotal = visibleItems.reduce((sum, item) => sum + item.lineTotal - item.discountAmount, 0);
   const totalMismatch =
     parsedTotal !== null && totalConfidence < 0.85 && Math.abs(computedTotal - parsedTotal) > Math.max(1, parsedTotal * 0.03);
 

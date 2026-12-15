@@ -1,6 +1,5 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import type { Product, ProductPriceObservation, ProductPreference } from '../../types/entities';
-import { SAMPLE_PRODUCTS, SAMPLE_PRICE_OBSERVATIONS } from '../../constants/sampleData';
 
 interface ProductState {
   products: Product[];
@@ -8,9 +7,10 @@ interface ProductState {
   preferences: Record<string, ProductPreference>;
 }
 
+/** Empty by design — every product and price point comes from a scanned receipt. */
 const initialState: ProductState = {
-  products: SAMPLE_PRODUCTS,
-  priceObservations: SAMPLE_PRICE_OBSERVATIONS,
+  products: [],
+  priceObservations: [],
   preferences: {},
 };
 

@@ -9,7 +9,6 @@ import { colors, radius, spacing, typography } from '../theme';
 import { GlassButton } from '../components/glass/GlassButton';
 import { LoadingState } from '../components/common/LoadingState';
 import { ReceiptReviewItemRow } from '../components/receipts/ReceiptReviewItemRow';
-import { SAMPLE_SUPERMARKETS } from '../constants/supermarkets';
 import { PRODUCT_CATEGORIES } from '../constants/categories';
 import {
   processReceiptImages,
@@ -44,6 +43,8 @@ export default function ScanReceiptScreen() {
 
   const products = useAppSelector((state) => state.products.products);
   const existingReceipts = useAppSelector((state) => state.receipts.receipts);
+  /** Stores previously created from scanned receipts — the only known-store list there is. */
+  const knownSupermarkets = useAppSelector((state) => state.supermarkets.supermarkets);
 
   const [step, setStep] = useState<ScanStep>('capture');
   const [stage, setStage] = useState<ProcessingStage>('preparing');
@@ -51,13 +52,13 @@ export default function ScanReceiptScreen() {
   /** Captured image URIs for the current receipt, in order — more than one when a long receipt is scanned in parts. */
   const [segments, setSegments] = useState<string[]>([]);
   const [processingError, setProcessingError] = useState<string | null>(null);
-  const [ocrSource, setOcrSource] = useState<'mock' | 'provider' | null>(null);
   const [totalConfidence, setTotalConfidence] = useState(1);
   const [parsedTotal, setParsedTotal] = useState<number | null>(null);
   const [rawOcrText, setRawOcrText] = useState<string | null>(null);
   const [showRawOcrText, setShowRawOcrText] = useState(false);
 
-  const [supermarketId, setSupermarketId] = useState<string>(SAMPLE_SUPERMARKETS[0].id);
+  /** Empty until a store is recognized from the receipt or picked by the user. */
+  const [supermarketId, setSupermarketId] = useState<string>('');
   /** A store name recognized from the receipt that isn't one of the preset supermarkets — offered as its own selectable chip and persisted on save. */
   const [customSupermarket, setCustomSupermarket] = useState<Supermarket | null>(null);
   const [purchaseDate, setPurchaseDate] = useState<string>(new Date().toISOString().slice(0, 10));
@@ -77,14 +78,14 @@ export default function ScanReceiptScreen() {
       const result = await processReceiptImages(
         imageUris,
         products,
-        SAMPLE_SUPERMARKETS.map((s) => s.name),
+        knownSupermarkets.map((s) => s.name),
         (nextStage, progress) => {
           setStage(nextStage);
           setStageProgress(progress);
         },
       );
 
-      setOcrSource(result.ocrSource);
+
       setTotalConfidence(result.parsed.totalConfidence);
       setParsedTotal(result.parsed.total);
       setItems(result.items);
@@ -92,7 +93,7 @@ export default function ScanReceiptScreen() {
 
       if (result.parsed.supermarketNameGuess) {
         const guess = result.parsed.supermarketNameGuess;
-        const match = SAMPLE_SUPERMARKETS.find((s) => s.name.toLowerCase() === guess.toLowerCase());
+        const match = knownSupermarkets.find((s) => s.name.toLowerCase() === guess.toLowerCase());
         if (match) {
           setSupermarketId(match.id);
           setCustomSupermarket(null);
@@ -202,6 +203,10 @@ export default function ScanReceiptScreen() {
     }
     if (visibleItems.some((item) => !item.rawName.trim())) {
       Alert.alert('Check product names', 'Every item needs a name before saving.');
+      return;
+    }
+    if (!supermarketId) {
+      Alert.alert('Which store is this?', 'Pick or confirm the supermarket before saving this receipt.');
       return;
     }
 
@@ -316,14 +321,6 @@ export default function ScanReceiptScreen() {
             </Pressable>
           </View>
 
-          {ocrSource === 'mock' ? (
-            <View style={styles.mockBanner}>
-              <Text style={[typography.caption, { color: colors.semantic.warning }]}>
-                Development preview: this used sample recognition data, not a real OCR provider. Review every field before saving.
-              </Text>
-            </View>
-          ) : null}
-
           {totalMismatch ? (
             <View style={styles.mismatchBanner}>
               <Text style={[typography.caption, { color: colors.semantic.danger }]}>
@@ -365,7 +362,7 @@ export default function ScanReceiptScreen() {
                 </Text>
               </Pressable>
             ) : null}
-            {SAMPLE_SUPERMARKETS.map((sm) => (
+            {knownSupermarkets.map((sm) => (
               <Pressable
                 key={sm.id}
                 onPress={() => setSupermarketId(sm.id)}
@@ -376,6 +373,11 @@ export default function ScanReceiptScreen() {
                 </Text>
               </Pressable>
             ))}
+            {!customSupermarket && knownSupermarkets.length === 0 ? (
+              <Text style={[typography.caption, { color: colors.text.tertiary }]}>
+                No store recognized — add one by editing the name on the receipt.
+              </Text>
+            ) : null}
           </View>
 
           <Text style={[typography.caption, { color: colors.text.secondary, marginTop: spacing.lg, marginBottom: spacing.sm }]}>
@@ -621,12 +623,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: spacing.lg,
-  },
-  mockBanner: {
-    backgroundColor: colors.semantic.warningMuted,
-    borderRadius: radius.md,
-    padding: spacing.md,
     marginBottom: spacing.lg,
   },
   mismatchBanner: {

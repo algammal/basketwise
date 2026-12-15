@@ -1,22 +1,15 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import type { Receipt, ReceiptItem } from '../../types/entities';
-import { SAMPLE_RECEIPTS, SAMPLE_RECEIPT_ITEMS } from '../../constants/sampleData';
 
 interface ReceiptState {
   receipts: Receipt[];
   itemsByReceiptId: Record<string, ReceiptItem[]>;
 }
 
-function groupItemsByReceipt(items: ReceiptItem[]): Record<string, ReceiptItem[]> {
-  return items.reduce<Record<string, ReceiptItem[]>>((acc, item) => {
-    (acc[item.receiptId] ??= []).push(item);
-    return acc;
-  }, {});
-}
-
+/** Empty by design — receipts only ever arrive from the scanner. */
 const initialState: ReceiptState = {
-  receipts: SAMPLE_RECEIPTS,
-  itemsByReceiptId: groupItemsByReceipt(SAMPLE_RECEIPT_ITEMS),
+  receipts: [],
+  itemsByReceiptId: {},
 };
 
 const receiptSlice = createSlice({

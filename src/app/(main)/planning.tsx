@@ -21,7 +21,6 @@ import {
   type OptimizationResult,
 } from '../../utils/pricing/optimization';
 import { formatCurrency } from '../../utils/formatting/currency';
-import { SAMPLE_SUPERMARKETS } from '../../constants/supermarkets';
 
 const STRATEGY_LABEL: Record<OptimizationResult['strategy'], string> = {
   'single-supermarket': 'Single Supermarket',
@@ -33,6 +32,7 @@ export default function PlanningScreen() {
   const dispatch = useAppDispatch();
   const products = useAppSelector((state) => state.products.products);
   const priceObservations = useAppSelector((state) => state.products.priceObservations);
+  const supermarkets = useAppSelector((state) => state.supermarkets.supermarkets);
   const plans = useAppSelector((state) => state.planning.plans);
   const activePlanId = useAppSelector((state) => state.planning.activePlanId);
   const plan = plans.find((p) => p.id === activePlanId) ?? plans[0];
@@ -47,7 +47,9 @@ export default function PlanningScreen() {
   const estimatedTotal = plan.items.reduce((sum, item) => sum + (item.estimatedUnitPrice ?? 0) * item.quantity, 0);
 
   const priceIndex = useMemo(() => buildPriceIndex(priceObservations), [priceObservations]);
-  const supermarketIds = SAMPLE_SUPERMARKETS.map((s) => s.id);
+  // Only stores the user has actually scanned a receipt from — there's no
+  // preset retailer list to compare against any more.
+  const supermarketIds = useMemo(() => supermarkets.map((s) => s.id), [supermarkets]);
 
   const singleSupermarketResults = useMemo(
     () => computeSingleSupermarketStrategy(plan.items, priceIndex, supermarketIds),

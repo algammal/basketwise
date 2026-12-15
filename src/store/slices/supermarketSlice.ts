@@ -1,13 +1,13 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import type { Supermarket } from '../../types/entities';
-import { SAMPLE_SUPERMARKETS } from '../../constants/supermarkets';
 
 interface SupermarketState {
   supermarkets: Supermarket[];
 }
 
+/** Empty by design — stores are created from the name recognized on a scanned receipt. */
 const initialState: SupermarketState = {
-  supermarkets: SAMPLE_SUPERMARKETS,
+  supermarkets: [],
 };
 
 const supermarketSlice = createSlice({

@@ -1,14 +1,26 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import type { HouseholdBudget } from '../../types/entities';
-import { SAMPLE_BUDGET } from '../../constants/sampleData';
+import { currentMonthIso } from '../../utils/formatting/date';
 
 interface BudgetState {
   currentBudget: HouseholdBudget | null;
   history: HouseholdBudget[];
 }
 
+/**
+ * A budget is something the user sets, not something scanned — so it starts
+ * at zero for the current month (editable on the Budget screen) rather than
+ * with an invented amount. All *spending* against it comes from receipts.
+ */
 const initialState: BudgetState = {
-  currentBudget: SAMPLE_BUDGET,
+  currentBudget: {
+    id: 'budget-current',
+    userId: 'local',
+    month: currentMonthIso(),
+    monthlyAmount: 0,
+    currency: 'EGP',
+    categoryAllocations: [],
+  },
   history: [],
 };
 

@@ -52,7 +52,7 @@ export interface ReviewLineItem {
 
 export interface ReceiptProcessingResult {
   rawText: string;
-  ocrSource: 'mock' | 'provider';
+  ocrSource: 'provider';
   ocrProviderName?: string;
   parsed: ParsedReceipt;
   items: ReviewLineItem[];
@@ -80,7 +80,7 @@ export async function processReceiptImages(
 
   const rawTextSegments: string[] = [];
   const wordsPerSegment: (OcrWord[] | undefined)[] = [];
-  let ocrSource: 'mock' | 'provider' = 'mock';
+  const ocrSource = 'provider' as const;
   let ocrProviderName: string | undefined;
 
   for (let i = 0; i < imageUris.length; i++) {
@@ -88,7 +88,6 @@ export async function processReceiptImages(
     const ocrResult = await ocrService.recognizeReceipt(imageUris[i]);
     rawTextSegments.push(ocrResult.rawText);
     wordsPerSegment.push(ocrResult.words);
-    ocrSource = ocrResult.source;
     ocrProviderName = ocrResult.providerName;
   }
 

@@ -10,8 +10,8 @@ export interface OcrWord {
 export interface OcrReceiptResult {
   /** Raw recognized text, newline-separated — the parsing layer (receiptParser.ts) turns this into structured data. */
   rawText: string;
-  /** Whether this came from a real OCR provider or the dev mock. Surfaced in the UI so results are never silently treated as real recognition. */
-  source: 'mock' | 'provider';
+  /** Always a real provider — there is no mock/sample OCR path (see index.ts). */
+  source: 'provider';
   providerName?: string;
   /**
    * Word-level bounding boxes, when the provider returns them. When present,
